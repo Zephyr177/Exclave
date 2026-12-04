@@ -26,6 +26,8 @@ object Key {
     const val DB_PUBLIC = "configuration.db"
     const val DB_PROFILE = "sager_net.db"
 
+    const val APP_VERSION_CODE = "appVersionCode"
+
     const val PERSIST_ACROSS_REBOOT = "isAutoConnect"
     const val APP_THEME = "appTheme"
     const val NIGHT_THEME = "nightTheme"
@@ -99,6 +101,8 @@ object Key {
     const val LOG_LEVEL_DEBUG_WARNING_DISABLE = "logLevelDebugWarningDisable"
     const val ENABLE_DEBUG = "enableDebug"
     const val PPROF_SERVER = "pprofServer"
+    const val GODEBUG = "goDebug"
+    const val ENVIRONMENT_VARIABLES = "environmentVariables"
 
     const val ALWAYS_SHOW_ADDRESS = "alwaysShowAddress"
     const val SHOW_GROUP_NAME = "showGroupName"
@@ -117,6 +121,8 @@ object Key {
     const val FAB_STYLE = "fabStyle"
     const val USE_IEC_UNIT = "useIECUnit"
     const val QUERY_ALL_PACKAGES_ALTERNATIVE_METHOD = "queryAllPackagesAlternativeMethod"
+    const val DISABLE_TOGGLE_SHORTCUT = "disableToggleShortcut"
+    const val DISABLE_TASKER_INTEGRATION = "disableTaskerIntegration"
 
     const val ENABLE_FRAGMENT = "enableFragment"
     const val ENABLE_FRAGMENT_FOR_DIRECT = "enableFragmentForDirect"
@@ -171,6 +177,7 @@ object Key {
     const val SERVER_WS_MAX_EARLY_DATA = "serverWsMaxEarlyData"
     const val SERVER_SPLITHTTP_MODE = "serverSplithttpMode"
     const val SERVER_SPLITHTTP_EXTRA = "serverSplithttpExtra"
+    const val SERVER_SPLITHTTP_CHROME_PARROT = "serverSplithttpChromeParrot"
     const val SERVER_WS_BROWSER_FORWARDING = "serverWsBrowserForwarding"
     const val SERVER_SH_BROWSER_FORWARDING = "serverShBrowserForwarding"
     const val SERVER_EARLY_DATA_HEADER_NAME = "serverEarlyDataHeaderName"
@@ -186,7 +193,6 @@ object Key {
     const val SERVER_REALITY_PUBLIC_KEY = "serverRealityPublicKey"
     const val SERVER_REALITY_SHORT_ID = "serverRealityShortId"
     const val SERVER_REALITY_MLDSA65_VERIFY = "serverRealityMldsa65Verify"
-    const val SERVER_REALITY_FINGERPRINT = "serverRealityFingerprint"
     const val SERVER_REALITY_DISABLE_X25519MLKEM768 = "serverRealityDisableX25519Mlkem768"
 
     const val SERVER_GRPC_CATAGORY = "serverGrpcCategory"
@@ -203,7 +209,6 @@ object Key {
     const val SERVER_HEADERS = "serverHeaders"
     const val SERVER_ALLOW_INSECURE = "serverAllowInsecure"
 
-    const val SERVER_AUTH_TYPE = "serverAuthType"
     const val SERVER_UPLOAD_SPEED = "serverUploadSpeed"
     const val SERVER_DOWNLOAD_SPEED = "serverDownloadSpeed"
 
@@ -238,6 +243,7 @@ object Key {
     const val SERVER_ANYTLS_DISABLE_REUSE = "serverAnyTLSDisableReuse"
     const val SERVER_SERVER_NAME_TO_VERIFY = "serverServerNameToVerify"
     const val SERVER_HYSTERIA2_OMIT_MAX_DATAGRAM_FRAME_SIZE = "serverHysteria2OmitMaxDatagramFrameSize"
+    const val SERVER_SSH_SKIP_HOST_KEY_VERIFICATION = "serverSSHSkipHostKeyVerification"
     const val SERVER_SSH_KEEPALIVE_INTERVAL = "serverSSHKeepaliveInterval"
     const val SERVER_HTTP_CONNECT_UDP_CATEGORY = "serverHTTPConnectUDPCategory"
     const val SERVER_HTTP_CONNECT_UDP = "serverHTTPConnectUDP"
@@ -367,8 +373,8 @@ object TunImplementation {
 
 object RootCAProvider {
     const val MOZILLA = 0
-    const val SYSTEM = 1
-    const val SYSTEM_AND_USER = 2 // for https://github.com/golang/go/issues/71258
+    const val GO = 1
+    const val ANDROID = 2
     const val CUSTOM = 3
 }
 
@@ -401,8 +407,6 @@ object Action {
     const val CLOSE = "io.nekohasekai.sagernet.CLOSE"
     const val RELOAD = "io.nekohasekai.sagernet.RELOAD"
     const val ABORT = "io.nekohasekai.sagernet.ABORT"
-
-    const val THEME_CHANGED = "io.nekohasekai.sagernet.THEME_CHANGED"
 
     const val EXTRA_PROFILE_ID = "io.nekohasekai.sagernet.EXTRA_PROFILE_ID"
 }

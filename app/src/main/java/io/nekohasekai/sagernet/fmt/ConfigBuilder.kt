@@ -109,7 +109,6 @@ import io.nekohasekai.sagernet.fmt.wireguard.WireGuardBean
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.getArray
 import io.nekohasekai.sagernet.ktx.getBoolean
-import io.nekohasekai.sagernet.ktx.getBooleanProperty
 import io.nekohasekai.sagernet.ktx.getObject
 import io.nekohasekai.sagernet.ktx.getString
 import io.nekohasekai.sagernet.ktx.getStringArray
@@ -125,7 +124,6 @@ import io.nekohasekai.sagernet.utils.PackageCache
 import kotlin.io.encoding.Base64
 import libexclavecore.Libexclavecore
 import java.io.File
-import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
 const val TAG_SOCKS = "socks"
@@ -166,7 +164,6 @@ class V2rayBuildResult(
     data class IndexEntity(var isBalancer: Boolean, var chain: LinkedHashMap<Triple<Int, String, String>, ProxyEntity>)
 }
 
-@OptIn(ExperimentalUuidApi::class)
 fun buildV2RayConfig(
     proxy: ProxyEntity, forTest: Boolean = false, forExport: Boolean = false
 ): V2rayBuildResult {
@@ -186,7 +183,7 @@ fun buildV2RayConfig(
                 val beans = SagerDatabase.proxyDao.getEntities(chainBean!!.proxies)
                 val beansMap = beans.associateBy { it.id }
                 val beanList = ArrayList<ProxyEntity>()
-                for ((index, proxyId) in chainBean!!.proxies.withIndex()) {
+                for ([index, proxyId] in chainBean!!.proxies.withIndex()) {
                     val item = beansMap[proxyId] ?: continue
                     if (!item.requireBean().canMapping() && index != 0) error("${item.displayName()} can be the front proxy only")
                     if (item.type == ProxyEntity.TYPE_CONFIG && item.configBean!!.type == "v2ray") error("custom config in proxy chain is not supported")
@@ -204,8 +201,8 @@ fun buildV2RayConfig(
                 SagerDatabase.proxyDao.getEntities(balancerBean!!.proxies)
             } else {
                 SagerDatabase.proxyDao.getByGroup(balancerBean!!.groupId)
-                    .filter { if (balancerBean!!.nameFilter.isEmpty()) { true } else { !Regex(balancerBean!!.nameFilter).containsMatchIn(it.requireBean().name) } }
-                    .filter { if (balancerBean!!.nameFilter1.isEmpty()) { true } else { Regex(balancerBean!!.nameFilter1).containsMatchIn(it.requireBean().name) } }
+                    .filter { balancerBean!!.nameFilter.isEmpty() || !Regex(balancerBean!!.nameFilter).containsMatchIn(it.requireBean().name) }
+                    .filter { balancerBean!!.nameFilter1.isEmpty() || Regex(balancerBean!!.nameFilter1).containsMatchIn(it.requireBean().name) }
             }
             val beansMap = beans.associateBy { it.id }
             val beanList = ArrayList<ProxyEntity>()
@@ -290,7 +287,8 @@ fun buildV2RayConfig(
     val destinationOverride = DataStore.destinationOverride
     val trafficStatistics = !forTest && DataStore.profileTrafficStatistics
     var hasTagDirect = false
-    var directNeedsInterruption = false
+    val singUotEnabled = DataStore.singuot
+    val singMuxEnabled = DataStore.singmux
 
     val shouldDumpUID = extraRules.any { it.packages.isNotEmpty() || it.customPackageNames.isNotEmpty() }
     val alerts = mutableListOf<Pair<Int, String>>()
@@ -647,195 +645,221 @@ fun buildV2RayConfig(
                                         pass = password
                                     })
                                 })
-                                if (proxyEntity.naiveBean != null && proxyEntity.naiveBean!!.singUoT && DataStore.experimentalFlagsProperties.getBooleanProperty( "singuot")) {
+                                if (proxyEntity.naiveBean != null && proxyEntity.naiveBean!!.singUoT && singUotEnabled) {
                                     uot = true
-                                }
-                                if (proxyEntity.naiveBean != null) {
-                                    directNeedsInterruption = true
                                 }
                             })
                         }
                     } else {
                         currentOutbound.apply {
                             if (bean is StandardV2RayBean) {
-                                if (bean is VMessBean) {
-                                    protocol = "vmess"
-                                    settings = LazyOutboundConfigurationObject(this,
-                                        VMessOutboundConfigurationObject().apply {
-                                            vnext = listOf(VMessOutboundConfigurationObject.ServerObject()
-                                                .apply {
-                                                    address = bean.serverAddress
-                                                    port = bean.serverPort
-                                                    users = listOf(VMessOutboundConfigurationObject.ServerObject.UserObject()
+                                when (bean) {
+                                    is VMessBean -> {
+                                        protocol = "vmess"
+                                        settings = LazyOutboundConfigurationObject(
+                                            this,
+                                            VMessOutboundConfigurationObject().apply {
+                                                vnext = listOf(
+                                                    VMessOutboundConfigurationObject.ServerObject()
                                                         .apply {
-                                                            id = bean.uuid
-                                                            if (bean.alterId > 0) {
-                                                                alterId = bean.alterId
-                                                            }
-                                                            security = bean.encryption.takeIf { it.isNotEmpty() }
-                                                                ?: "auto"
-                                                            experiments = ""
-                                                            if (bean.experimentalAuthenticatedLength) {
-                                                                experiments += "AuthenticatedLength"
-                                                            }
-                                                            if (bean.experimentalNoTerminationSignal) {
-                                                                if (experiments != "") {
-                                                                    experiments += "|"
-                                                                }
-                                                                experiments += "NoTerminationSignal"
-                                                            }
-                                                            if (experiments.isEmpty()) experiments = null
+                                                            address = bean.serverAddress
+                                                            port = bean.serverPort
+                                                            users = listOf(
+                                                                VMessOutboundConfigurationObject.ServerObject.UserObject()
+                                                                    .apply {
+                                                                        id = bean.uuid
+                                                                        if (bean.alterId > 0) {
+                                                                            alterId = bean.alterId
+                                                                        }
+                                                                        security = bean.encryption.takeIf { it.isNotEmpty() }
+                                                                            ?: "auto"
+                                                                        experiments = ""
+                                                                        if (bean.experimentalAuthenticatedLength) {
+                                                                            experiments += "AuthenticatedLength"
+                                                                        }
+                                                                        if (bean.experimentalNoTerminationSignal) {
+                                                                            if (experiments != "") {
+                                                                                experiments += "|"
+                                                                            }
+                                                                            experiments += "NoTerminationSignal"
+                                                                        }
+                                                                        if (experiments.isEmpty()) experiments = null
+                                                                    })
                                                         })
-                                                })
-                                            when (bean.packetEncoding) {
-                                                "packet" -> {
-                                                    packetEncoding = "packet"
+                                                when (bean.packetEncoding) {
+                                                    "packet" -> {
+                                                        packetEncoding = "packet"
+                                                    }
+
+                                                    "xudp" -> {
+                                                        packetEncoding = "xudp"
+                                                    }
                                                 }
-                                                "xudp" -> {
-                                                    packetEncoding = "xudp"
-                                                }
-                                            }
-                                        })
-                                } else if (bean is VLESSBean) {
-                                    protocol = "vless"
-                                    settings = LazyOutboundConfigurationObject(this,
-                                        VLESSOutboundConfigurationObject().apply {
-                                            vnext = listOf(VLESSOutboundConfigurationObject.ServerObject()
-                                                .apply {
-                                                    address = bean.serverAddress
-                                                    port = bean.serverPort
-                                                    users = listOf(VLESSOutboundConfigurationObject.ServerObject.UserObject()
+                                            })
+                                    }
+
+                                    is VLESSBean -> {
+                                        protocol = "vless"
+                                        settings = LazyOutboundConfigurationObject(
+                                            this,
+                                            VLESSOutboundConfigurationObject().apply {
+                                                vnext = listOf(
+                                                    VLESSOutboundConfigurationObject.ServerObject()
                                                         .apply {
-                                                            id = bean.uuid
-                                                            encryption = bean.encryption
-                                                            if (bean.flow.isNotEmpty()) {
-                                                                flow = bean.flow
-                                                            }
+                                                            address = bean.serverAddress
+                                                            port = bean.serverPort
+                                                            users = listOf(
+                                                                VLESSOutboundConfigurationObject.ServerObject.UserObject()
+                                                                    .apply {
+                                                                        id = bean.uuid
+                                                                        encryption = bean.encryption
+                                                                        if (bean.flow.isNotEmpty()) {
+                                                                            flow = bean.flow
+                                                                        }
+                                                                    })
                                                         })
-                                                })
-                                            when (bean.packetEncoding) {
-                                                "packet" -> {
-                                                    packetEncoding = "packet"
+                                                when (bean.packetEncoding) {
+                                                    "packet" -> {
+                                                        packetEncoding = "packet"
+                                                    }
+
+                                                    "xudp" -> {
+                                                        packetEncoding = "xudp"
+                                                    }
                                                 }
-                                                "xudp" -> {
-                                                    packetEncoding = "xudp"
-                                                }
-                                            }
-                                        })
-                                } else if (bean is TrojanBean) {
-                                    protocol = "trojan"
-                                    settings = LazyOutboundConfigurationObject(this,
-                                        TrojanOutboundConfigurationObject().apply {
-                                            servers = listOf(TrojanOutboundConfigurationObject.ServerObject()
-                                                .apply {
+                                            })
+                                    }
+
+                                    is TrojanBean -> {
+                                        protocol = "trojan"
+                                        settings = LazyOutboundConfigurationObject(
+                                            this,
+                                            TrojanOutboundConfigurationObject().apply {
+                                                servers = listOf(
+                                                    TrojanOutboundConfigurationObject.ServerObject()
+                                                        .apply {
+                                                            address = bean.serverAddress
+                                                            port = bean.serverPort
+                                                            password = bean.password
+                                                        })
+                                            })
+                                    }
+
+                                    is ShadowsocksBean -> {
+                                        protocol = "shadowsocks"
+                                        settings = LazyOutboundConfigurationObject(
+                                            this,
+                                            ShadowsocksOutboundConfigurationObject().apply {
+                                                servers = listOf(ShadowsocksOutboundConfigurationObject.ServerObject().apply {
                                                     address = bean.serverAddress
                                                     port = bean.serverPort
                                                     password = bean.password
-                                                })
-                                        })
-                                } else if (bean is ShadowsocksBean) {
-                                    protocol = "shadowsocks"
-                                    settings = LazyOutboundConfigurationObject(this,
-                                        ShadowsocksOutboundConfigurationObject().apply {
-                                            servers = listOf(ShadowsocksOutboundConfigurationObject.ServerObject().apply {
-                                                address = bean.serverAddress
-                                                port = bean.serverPort
-                                                password = bean.password
-                                                method = bean.method
-                                                if (!bean.method.startsWith("2022-blake3-") && bean.experimentReducedIvHeadEntropy) {
-                                                    experimentReducedIvHeadEntropy = bean.experimentReducedIvHeadEntropy
-                                                }
-                                                if (bean.plugin.isNotEmpty()) {
-                                                    val pluginConfiguration = PluginConfiguration(bean.plugin)
-                                                    if (pluginConfiguration.selected.isNotEmpty()) {
-                                                        plugin = pluginConfiguration.selected
-                                                        pluginOpts = pluginConfiguration.getOptions().toString()
-                                                        if (!forExport
-                                                            && !(plugin == "v2ray-plugin" && DataStore.experimentalFlagsProperties.getBooleanProperty("useInternalV2RayPlugin"))
-                                                            && !(plugin == "obfs-local" && DataStore.experimentalFlagsProperties.getBooleanProperty("useInternalObfsLocal"))
-                                                        ) {
-                                                            try {
-                                                                PluginManager.init(pluginConfiguration)?.let { (path, opts, isV2) ->
-                                                                    plugin = path
-                                                                    val shouldProtect = if (forTest) {
-                                                                        DataStore.serviceMode == Key.MODE_VPN && DataStore.tunImplementation == TunImplementation.SYSTEM && DataStore.startedProfile > 0 && SagerNet.started
-                                                                    } else {
-                                                                        DataStore.serviceMode == Key.MODE_VPN && DataStore.tunImplementation == TunImplementation.SYSTEM
-                                                                    }
-                                                                    if (shouldProtect) {
-                                                                        pluginWorkingDir = SagerNet.deviceStorage.noBackupFilesDir.toString()
-                                                                        if (isV2) {
-                                                                            opts["__android_vpn"] = ""
-                                                                        } else {
-                                                                            pluginArgs = listOf("-V")
+                                                    method = bean.method
+                                                    if (!bean.method.startsWith("2022-blake3-") && bean.experimentReducedIvHeadEntropy) {
+                                                        experimentReducedIvHeadEntropy = bean.experimentReducedIvHeadEntropy
+                                                    }
+                                                    if (bean.plugin.isNotEmpty()) {
+                                                        val pluginConfiguration = PluginConfiguration(bean.plugin)
+                                                        if (pluginConfiguration.selected.isNotEmpty()) {
+                                                            plugin = pluginConfiguration.selected
+                                                            pluginOpts = pluginConfiguration.getOptions().toString()
+                                                            if (!forExport
+                                                                && !(plugin == "v2ray-plugin" && DataStore.useInternalV2RayPlugin)
+                                                                && !(plugin == "obfs-local" && DataStore.useInternalObfsLocal)
+                                                            ) {
+                                                                try {
+                                                                    PluginManager.init(pluginConfiguration)
+                                                                        ?.let { (path, options, isV2) ->
+                                                                            plugin = path
+                                                                            val shouldProtect = if (forTest) {
+                                                                                DataStore.serviceMode == Key.MODE_VPN && DataStore.tunImplementation == TunImplementation.SYSTEM && DataStore.startedProfile > 0 && SagerNet.started
+                                                                            } else {
+                                                                                DataStore.serviceMode == Key.MODE_VPN && DataStore.tunImplementation == TunImplementation.SYSTEM
+                                                                            }
+                                                                            if (shouldProtect) {
+                                                                                pluginWorkingDir =
+                                                                                    SagerNet.deviceStorage.noBackupFilesDir.toString()
+                                                                                if (isV2) {
+                                                                                    options["__android_vpn"] = ""
+                                                                                } else {
+                                                                                    pluginArgs = listOf("-V")
+                                                                                }
+                                                                            }
+                                                                            pluginOpts = options.toString()
                                                                         }
+                                                                } catch (e: PluginManager.PluginNotFoundException) {
+                                                                    if (e.plugin in arrayOf("v2ray-plugin", "obfs-local")) {
+                                                                        plugin = e.plugin
+                                                                        pluginOpts = pluginConfiguration.getOptions().toString()
+                                                                    } else {
+                                                                        throw e
                                                                     }
-                                                                    pluginOpts = opts.toString()
-                                                                }
-                                                            } catch (e: PluginManager.PluginNotFoundException) {
-                                                                if (e.plugin in arrayOf("v2ray-plugin", "obfs-local")) {
-                                                                    plugin = e.plugin
-                                                                    pluginOpts = pluginConfiguration.getOptions().toString()
-                                                                } else {
-                                                                    throw e
                                                                 }
                                                             }
                                                         }
                                                     }
-                                                }
-                                                if (bean.singUoT && DataStore.experimentalFlagsProperties.getBooleanProperty( "singuot")) {
+                                                    if (bean.singUoT && singUotEnabled) {
+                                                        uot = bean.singUoT
+                                                    }
+                                                })
+                                            }
+                                        )
+                                    }
+
+                                    is SOCKSBean -> {
+                                        protocol = "socks"
+                                        settings = LazyOutboundConfigurationObject(
+                                            this,
+                                            SocksOutboundConfigurationObject().apply {
+                                                servers = listOf(SocksOutboundConfigurationObject.ServerObject().apply {
+                                                    address = bean.serverAddress
+                                                    port = bean.serverPort
+                                                    if ((bean.username.isNotEmpty() || bean.password.isNotEmpty()) && bean.protocol == SOCKSBean.PROTOCOL_SOCKS5) {
+                                                        users = listOf(
+                                                            SocksOutboundConfigurationObject.ServerObject.UserObject().apply {
+                                                                user = bean.username
+                                                                pass = bean.password
+                                                            })
+                                                    }
+                                                    if ((bean.protocol == SOCKSBean.PROTOCOL_SOCKS4 || bean.protocol == SOCKSBean.PROTOCOL_SOCKS4A) && bean.username.isNotEmpty()) {
+                                                        users = listOf(
+                                                            SocksOutboundConfigurationObject.ServerObject.UserObject().apply {
+                                                                user = bean.username
+                                                            })
+                                                    }
+                                                })
+                                                version = bean.protocolVersionName()
+                                                if (bean.singUoT && singUotEnabled) {
                                                     uot = bean.singUoT
                                                 }
-                                            })
-                                        }
-                                    )
-                                } else if (bean is SOCKSBean) {
-                                    protocol = "socks"
-                                    settings = LazyOutboundConfigurationObject(this,
-                                        SocksOutboundConfigurationObject().apply {
-                                            servers = listOf(SocksOutboundConfigurationObject.ServerObject().apply {
-                                                address = bean.serverAddress
-                                                port = bean.serverPort
-                                                if (bean.username.isNotEmpty() || bean.password.isNotEmpty() && bean.protocol == SOCKSBean.PROTOCOL_SOCKS5) {
-                                                    users = listOf(SocksOutboundConfigurationObject.ServerObject.UserObject().apply {
-                                                        user = bean.username
-                                                        pass = bean.password
-                                                    })
-                                                }
-                                                if (bean.protocol == SOCKSBean.PROTOCOL_SOCKS4 || bean.protocol == SOCKSBean.PROTOCOL_SOCKS4A && bean.username.isNotEmpty()) {
-                                                    users = listOf(SocksOutboundConfigurationObject.ServerObject.UserObject().apply {
-                                                        user = bean.username
-                                                    })
-                                                }
-                                            })
-                                            version = bean.protocolVersionName()
-                                            if (bean.singUoT && DataStore.experimentalFlagsProperties.getBooleanProperty("singuot")) {
-                                                uot = bean.singUoT
                                             }
-                                        }
-                                    )
-                                } else if (bean is HttpBean) {
-                                    protocol = "http"
-                                    settings = LazyOutboundConfigurationObject(this,
-                                        HTTPOutboundConfigurationObject().apply {
-                                            servers = listOf(HTTPOutboundConfigurationObject.ServerObject().apply {
-                                                address = bean.serverAddress
-                                                port = bean.serverPort
-                                                if (bean.username.isNotEmpty() || bean.password.isNotEmpty()) {
-                                                    users = listOf(HTTPInboundConfigurationObject.AccountObject().apply {
-                                                        user = bean.username
-                                                        pass = bean.password
-                                                    })
-                                                }
-                                                if (bean.connectUDP) {
-                                                    connectUDP = true
-                                                    if (bean.uriTemplate.isNotEmpty()) {
-                                                        uriTemplate = bean.uriTemplate
+                                        )
+                                    }
+
+                                    is HttpBean -> {
+                                        protocol = "http"
+                                        settings = LazyOutboundConfigurationObject(
+                                            this,
+                                            HTTPOutboundConfigurationObject().apply {
+                                                servers = listOf(HTTPOutboundConfigurationObject.ServerObject().apply {
+                                                    address = bean.serverAddress
+                                                    port = bean.serverPort
+                                                    if (bean.username.isNotEmpty() || bean.password.isNotEmpty()) {
+                                                        users = listOf(HTTPInboundConfigurationObject.AccountObject().apply {
+                                                            user = bean.username
+                                                            pass = bean.password
+                                                        })
                                                     }
-                                                }
-                                            })
-                                        }
-                                    )
+                                                    if (bean.connectUDP) {
+                                                        connectUDP = true
+                                                        if (bean.uriTemplate.isNotEmpty()) {
+                                                            uriTemplate = bean.uriTemplate
+                                                        }
+                                                    }
+                                                })
+                                            }
+                                        )
+                                    }
                                 }
                                 streamSettings = StreamSettingsObject().apply {
                                     network = bean.type
@@ -883,10 +907,15 @@ fun buildV2RayConfig(
                                                 if (bean.allowInsecure) {
                                                     allowInsecure = true
                                                 }
-                                                val overrideFingerprint = DataStore.experimentalFlagsProperties.getProperty("overrideUTLSFingerprintForTLS")
-                                                if (!overrideFingerprint.isNullOrEmpty()) {
-                                                    fingerprint = overrideFingerprint
-                                                } else if (bean.utlsFingerprint.isNotEmpty()) {
+                                                val canSetFingerprint = when (bean.type) {
+                                                    "kcp", "quic", "hysteria2" -> false
+                                                    "splithttp" -> !bean.shUseBrowserForwarder &&
+                                                            (bean.alpn.listByLineOrComma().size != 1 ||
+                                                            bean.alpn.listByLineOrComma()[0] != "h3")
+                                                    "ws" -> !bean.wsUseBrowserForwarder
+                                                    else -> true
+                                                }
+                                                if (canSetFingerprint && bean.utlsFingerprint.isNotEmpty()) {
                                                     fingerprint = bean.utlsFingerprint
                                                 }
                                                 if (bean.echEnabled) {
@@ -918,11 +947,14 @@ fun buildV2RayConfig(
                                                 if (bean.realityMldsa65Verify.isNotEmpty()) {
                                                     mldsa65Verify = bean.realityMldsa65Verify
                                                 }
-                                                val overrideFingerprint = DataStore.experimentalFlagsProperties.getProperty("overrideUTLSFingerprintForREALITY")
-                                                if (!overrideFingerprint.isNullOrEmpty()) {
-                                                    fingerprint = overrideFingerprint
-                                                } else if (bean.realityFingerprint.isNotEmpty()) {
-                                                    fingerprint = bean.realityFingerprint
+                                                val canSetFingerprint = when (bean.type) {
+                                                    "kcp", "quic", "hysteria2" -> false
+                                                    "ws" -> !bean.wsUseBrowserForwarder
+                                                    "splithttp" -> !bean.wsUseBrowserForwarder
+                                                    else -> true
+                                                }
+                                                if (canSetFingerprint && bean.utlsFingerprint.isNotEmpty()) {
+                                                    fingerprint = bean.utlsFingerprint
                                                 }
                                                 if (DataStore.realityDisableX25519Mlkem768 || bean.realityDisableX25519Mlkem768 && !forExport) {
                                                     disableX25519MLKEM768 = true
@@ -1062,6 +1094,10 @@ fun buildV2RayConfig(
                                                 }
                                                 if (bean.splithttpMode != "auto") {
                                                     mode = bean.splithttpMode
+                                                }
+                                                if (bean.splithttpChromeParrot && bean.security == "tls" && bean.alpn.listByLineOrComma().size == 1 &&
+                                                    bean.alpn.listByLineOrComma()[0] == "h3") {
+                                                    chromeParrot = true
                                                 }
                                                 if (bean.splithttpExtra.isNotEmpty()) {
                                                     try {
@@ -1220,6 +1256,7 @@ fun buildV2RayConfig(
                                         && !(bean is ShadowsocksBean && bean.plugin.isNotEmpty() && PluginConfiguration(bean.plugin).selected.isNotEmpty())
                                         && !(network == "ws" && bean.wsUseBrowserForwarder)
                                         && !(network == "splithttp" && bean.shUseBrowserForwarder)
+                                        && !(network == "splithttp" && security == "tls" && bean.alpn.listByLineOrComma().size == 1 && bean.alpn.listByLineOrComma()[0] == "h3")
                                     ) {
                                         sockopt = StreamSettingsObject.SockoptObject().apply {
                                             tlsFragmentation = StreamSettingsObject.SockoptObject.TLSFragmentationObject().apply {
@@ -1301,19 +1338,19 @@ fun buildV2RayConfig(
                                         address = bean.serverAddress
                                         port = bean.serverPort
                                         user = bean.username
-                                        when (bean.authType) {
-                                            SSHBean.AUTH_TYPE_PUBLIC_KEY -> {
-                                                privateKey = bean.privateKey
-                                                if (bean.privateKeyPassphrase.isNotEmpty()) {
-                                                    privateKeyPassphrase = bean.privateKeyPassphrase
-                                                }
-                                            }
-                                            SSHBean.AUTH_TYPE_PASSWORD -> {
-                                                password = bean.password
+                                        if (bean.password.isNotEmpty()) {
+                                            password = bean.password
+                                        }
+                                        if (bean.privateKey.isNotEmpty()) {
+                                            privateKey = bean.privateKey
+                                            if (bean.privateKeyPassphrase.isNotEmpty()) {
+                                                privateKeyPassphrase = bean.privateKeyPassphrase
                                             }
                                         }
-                                        if (bean.publicKey.isNotEmpty()) {
-                                            publicKey = bean.publicKey
+                                        if (bean.hostKey.isNotEmpty()) {
+                                            hostKey = bean.hostKey
+                                        } else if (bean.skipHostKeyVerification) {
+                                            skipHostKeyVerification = bean.skipHostKeyVerification
                                         }
                                         if (bean.keepaliveInterval > 0) {
                                             keepaliveInterval = bean.keepaliveInterval
@@ -1443,7 +1480,7 @@ fun buildV2RayConfig(
                                         congestionControl = bean.congestionControl
                                         udpRelayMode = bean.udpRelayMode
                                         if (bean.zeroRTTHandshake) zeroRTTHandshake = bean.zeroRTTHandshake
-                                        if (bean.singUDPOverStream && DataStore.experimentalFlagsProperties.getBooleanProperty("singuot")) {
+                                        if (bean.singUDPOverStream && singUotEnabled) {
                                             udpOverStream = bean.singUDPOverStream
                                         }
                                     }
@@ -1637,10 +1674,7 @@ fun buildV2RayConfig(
                                                 if (bean.allowInsecure) {
                                                     allowInsecure = true
                                                 }
-                                                val overrideFingerprint = DataStore.experimentalFlagsProperties.getProperty("overrideUTLSFingerprintForTLS")
-                                                if (!overrideFingerprint.isNullOrEmpty()) {
-                                                    fingerprint = overrideFingerprint
-                                                } else if (bean.utlsFingerprint.isNotEmpty()) {
+                                                if (bean.utlsFingerprint.isNotEmpty()) {
                                                     fingerprint = bean.utlsFingerprint
                                                 }
                                                 if (bean.echEnabled) {
@@ -1669,11 +1703,8 @@ fun buildV2RayConfig(
                                                 if (bean.realityShortId.isNotEmpty()) {
                                                     shortId = bean.realityShortId
                                                 }
-                                                val overrideFingerprint = DataStore.experimentalFlagsProperties.getProperty("overrideUTLSFingerprintForREALITY")
-                                                if (!overrideFingerprint.isNullOrEmpty()) {
-                                                    fingerprint = overrideFingerprint
-                                                } else if (bean.realityFingerprint.isNotEmpty()) {
-                                                    fingerprint = bean.realityFingerprint
+                                                if (bean.utlsFingerprint.isNotEmpty()) {
+                                                    fingerprint = bean.utlsFingerprint
                                                 }
                                                 if (DataStore.realityDisableX25519Mlkem768 || bean.realityDisableX25519Mlkem768 && !forExport) {
                                                     disableX25519MLKEM768 = true
@@ -1732,10 +1763,13 @@ fun buildV2RayConfig(
                                                 pinnedPeerCertificateChainSha256.add(
                                                     when {
                                                         it.length == 64 -> {
-                                                            Base64.encode(bean.pinnedPeerCertificateChainSha256.chunked(2).map { it.toInt(16).toByte() }.toByteArray())
+                                                            Base64.encode(bean.pinnedPeerCertificateChainSha256.hexToByteArray())
+                                                        }
+                                                        it.contains("-") || it.contains("_") -> {
+                                                            Base64.encode(Base64.UrlSafe.decode(bean.pinnedPeerCertificateChainSha256))
                                                         }
                                                         else -> {
-                                                            bean.pinnedPeerCertificateChainSha256.replace('_', '/').replace('-', '+')
+                                                            Base64.encode(Base64.decode(bean.pinnedPeerCertificateChainSha256))
                                                         }
                                                     }
                                                 )
@@ -1794,7 +1828,7 @@ fun buildV2RayConfig(
                                     if (version == SnellBean.VERSION_6) {
                                         mode = bean.mode
                                     }
-                                    if (DataStore.experimentalFlagsProperties.getBooleanProperty("singSnellUserKey") && bean.userKey.isNotEmpty()) {
+                                    if (DataStore.singSnellUserKey && bean.userKey.isNotEmpty()) {
                                         userKey = bean.userKey
                                     }
                                 })
@@ -1884,13 +1918,8 @@ fun buildV2RayConfig(
                                         if (bean.allowInsecure) {
                                             allowInsecure = true
                                         }
-                                        if (bean.protocol == "https") {
-                                            val overrideFingerprint = DataStore.experimentalFlagsProperties.getProperty("overrideUTLSFingerprintForTLS")
-                                            if (!overrideFingerprint.isNullOrEmpty()) {
-                                                fingerprint = overrideFingerprint
-                                            } else if (bean.utlsFingerprint.isNotEmpty()) {
-                                                fingerprint = bean.utlsFingerprint
-                                            }
+                                        if (bean.protocol == "https" && bean.utlsFingerprint.isNotEmpty()) {
+                                            fingerprint = bean.utlsFingerprint
                                         }
                                         if (bean.echEnabled) {
                                             ech = TLSObject.ECHObject().apply {
@@ -1994,13 +2023,8 @@ fun buildV2RayConfig(
                                             if (bean.allowInsecure) {
                                                 allowInsecure = true
                                             }
-                                            if (!bean.http3) {
-                                                val overrideFingerprint = DataStore.experimentalFlagsProperties.getProperty("overrideUTLSFingerprintForTLS")
-                                                if (!overrideFingerprint.isNullOrEmpty()) {
-                                                    fingerprint = overrideFingerprint
-                                                } else if (bean.utlsFingerprint.isNotEmpty()) {
-                                                    fingerprint = bean.utlsFingerprint
-                                                }
+                                            if (!bean.http3 && bean.utlsFingerprint.isNotEmpty()) {
+                                                fingerprint = bean.utlsFingerprint
                                             }
                                             if (bean.echEnabled) {
                                                 ech = TLSObject.ECHObject().apply {
@@ -2052,7 +2076,7 @@ fun buildV2RayConfig(
                                 }
                             }
                             if ((bean is ShadowsocksBean || bean is TrojanBean || bean is VMessBean || bean is VLESSBean)
-                                && bean.singMux && DataStore.experimentalFlagsProperties.getBooleanProperty("singmux")) {
+                                && bean.singMux && singMuxEnabled) {
                                 smux = OutboundObject.SmuxObject().apply {
                                     enabled = bean.singMux
                                     protocol = bean.singMuxProtocol
@@ -2110,7 +2134,6 @@ fun buildV2RayConfig(
                     val mappingPort = mkPort()
                     bean.finalAddress = LOCALHOST
                     bean.finalPort = mappingPort
-                    bean.isChain = true
 
                     inbounds.add(InboundObject().apply {
                         listen = LOCALHOST
@@ -2122,11 +2145,13 @@ fun buildV2RayConfig(
                                 address = bean.serverAddress
                                 network = bean.network()
                                 port = bean.serverPort
+                                if (!forExport && DataStore.interruptReusedConnections && proxyEntity.naiveBean != null) {
+                                    interruptConnections = true
+                                }
                             })
-
                         pastInboundTag = tag
                     })
-                } else if (bean.canMapping() && proxyEntity.needExternal()) {
+                } else if (proxyEntity.needExternal()) {
                     val mappingPort = mkPort()
                     bean.finalAddress = LOCALHOST
                     bean.finalPort = mappingPort
@@ -2141,6 +2166,9 @@ fun buildV2RayConfig(
                                 address = bean.serverAddress
                                 network = bean.network()
                                 port = bean.serverPort
+                                if (!forExport && DataStore.interruptReusedConnections && proxyEntity.naiveBean != null) {
+                                    interruptConnections = true
+                                }
                             })
                         routing.rules.add(RoutingObject.RuleObject().apply {
                             type = "field"
@@ -2346,9 +2374,9 @@ fun buildV2RayConfig(
 
         val balancerMap = mutableMapOf<Long, String>()
         val tagMap = mutableMapOf<Long, String>()
-        extraProxies.forEach { (key, entities) ->
-            val (id, balancer) = key
-            val (isBalancer, balancerBean) = balancer
+        extraProxies.forEach { [key, entities] ->
+            val [id, balancer] = key
+            val [isBalancer, balancerBean] = balancer
             tagMap[id] = buildChain("$TAG_AGENT-$id", entities, isBalancer, balancerBean::value)
             if (isBalancer) {
                 balancerMap[id] = "balancer-$TAG_AGENT-$id"
@@ -2360,7 +2388,7 @@ fun buildV2RayConfig(
         for (rule in extraRules) {
             val uidList = mutableListOf<Int>()
             if (rule.packages.isNotEmpty() || rule.customPackageNames.isNotEmpty()) {
-                if (!isVpn) {
+                if (!isVpn && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     alerts.add(Alerts.ROUTE_ALERT_NOT_VPN to rule.displayName())
                     continue
                 }
@@ -2499,13 +2527,6 @@ fun buildV2RayConfig(
             outbounds.add(OutboundObject().apply {
                 tag = TAG_DIRECT
                 protocol = "freedom"
-                if (!forExport && DataStore.interruptReusedConnections && directNeedsInterruption) {
-                    settings = LazyOutboundConfigurationObject(this,
-                        FreedomOutboundConfigurationObject().apply {
-                            interruptConnections = true
-                        }
-                    )
-                }
             })
         }
 
@@ -2586,7 +2607,7 @@ fun buildV2RayConfig(
             settings = LazyOutboundConfigurationObject(this,
                 DNSOutboundConfigurationObject().apply {
                     userLevel = 1
-                    if (DataStore.experimentalFlagsProperties.getBooleanProperty("lookupAsExchange")) {
+                    if (DataStore.lookupAsExchange) {
                         lookupAsExchange = true
                     }
                 })
@@ -2682,8 +2703,8 @@ fun buildV2RayConfig(
         }
 
         if (DataStore.enableDnsRouting) {
-            val directDNSDomainList = DataStore.experimentalFlagsProperties.getProperty("directDNSDomainList")
-            if (directDNSDomainList != null) {
+            val directDNSDomainList = DataStore.directDNSDomainList
+            if (directDNSDomainList.isNotEmpty()) {
                 if (!forTest && DataStore.routeMode == RouteMode.RULE) {
                     bypassDomain.addAll(directDNSDomainList.split(","))
                 }
@@ -2694,8 +2715,8 @@ fun buildV2RayConfig(
                     }
                 }
             }
-            val remoteDNSDomainList = DataStore.experimentalFlagsProperties.getProperty("remoteDNSDomainList")
-            if (remoteDNSDomainList != null) {
+            val remoteDNSDomainList = DataStore.remoteDNSDomainList
+            if (remoteDNSDomainList.isNotEmpty()) {
                 if (!forTest && DataStore.routeMode == RouteMode.RULE) {
                     proxyDomain.addAll(remoteDNSDomainList.split(","))
                 }
