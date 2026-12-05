@@ -22,6 +22,8 @@ github.com/BurntSushi/xgb v0.0.0-20160522181843-27f122750802/go.mod h1:IVnqGOEym
 github.com/OneOfOne/xxhash v1.2.2/go.mod h1:HSdplMjZKSmBqAxg5vPj2TmRDmfkzw+cTzAElWljhcU=
 github.com/Zephyr177/LibExclaveCore v0.0.0-20261204191858-f75f96c6c48d h1:R/t6FHmJlg02Q/vXlP4j6dF91Es8lqDFxl+gJ/hUluM=
 github.com/Zephyr177/LibExclaveCore v0.0.0-20261204191858-f75f96c6c48d/go.mod h1:59eaFwalyNc+Uo2fVyyZxtuGLODHKbBOO141fDOFZP4=
+github.com/Zephyr177/LibExclaveCore v0.0.0-20261205003350-e0ed11c82a77 h1:85C2U3gq2C63gnMr7f8zf1DOIAin6m6o58mdc0hpwzY=
+github.com/Zephyr177/LibExclaveCore v0.0.0-20261205003350-e0ed11c82a77/go.mod h1:59eaFwalyNc+Uo2fVyyZxtuGLODHKbBOO141fDOFZP4=
 github.com/adrg/xdg v0.5.3 h1:xRnxJXne7+oWDatRhR1JLnvuccuIeCoBu2rtuLqQB78=
 github.com/adrg/xdg v0.5.3/go.mod h1:nlTsY+NNiCBGCK2tpm09vRqfVzrc2fLmXGpBLF0zlTQ=
 github.com/aead/chacha20 v0.0.0-20180709150244-8b13a72661da h1:KjTM2ks9d14ZYCvmHS9iAKVt9AyzRSqNU1qabPih5BY=
